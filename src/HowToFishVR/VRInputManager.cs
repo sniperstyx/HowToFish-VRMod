@@ -77,6 +77,9 @@ public class VRInputManager : MonoBehaviour
         try
         {
             _vrGamepad = InputSystem.AddDevice<Gamepad>("HTFVRGamepad");
+            // The headset is what counts, not whether the desktop window happens to have the focus.
+            Application.runInBackground = true;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             _nextSchemePairCheckTime = 0f;
             Plugin.Log.LogInfo("Registered virtual InputSystem Gamepad 'HTFVRGamepad' for VR controllers.");
         }
@@ -307,7 +310,9 @@ public class VRInputManager : MonoBehaviour
 
         uint buttons = 0;
 
-        bool leftGripChordHeld = left.IsActive && left.squeeze > 0.55f && !Boat.IsDrivingLocally;
+        // A left hand that is gripping something (gun barrel, magazine, reel) is not asking for a menu.
+        bool leftGripChordHeld = left.IsActive && left.squeeze > 0.55f && !Boat.IsDrivingLocally &&
+                                 !VRCombatAndBoatPatches.IsOffHandBusyWithCombatOrBoat && !VRFishingPatches.IsCrankingReel;
 
         // Conflict-free VR Menu Chords (never touches SteamVR's Left Menu button!):
         // - Left Grip + Right A -> Toggle Findings / Collection Journal
@@ -349,8 +354,8 @@ public class VRInputManager : MonoBehaviour
 
         // Right Secondary (B):
         // - In Findings / Collection (PlayerThinking.IsThinking): Immediately close Findings!
-        // - In Pause Menu: Step back / unpause via MainPauseScreenOrClose()
-        // - In Main Menu / NPC Dialogue: UI Cancel / Back (East)
+        // - In any menu: one step back
+        // - NPC Dialogue: UI Cancel (East)
         // - While Driving Boat: Exit Boat Driving (StopDrivingInput)
         // - In Gameplay: Direct Drop / Release-Hooked-Fish (tap) & Charge-Throw (hold + swing + release)!
         if (!leftGripChordHeld && !consumedRightSecondaryByChord)
@@ -364,13 +369,17 @@ public class VRInputManager : MonoBehaviour
 
         // Left Primary (X) & Empty-Handed Dominant Grip:
         // - In Automatic Mode: Reload firearm
-        // - In Manual VR Mode: Pavlov/H3VR Magazine Release / Breech Open!
+        // - In Manual VR Mode: magazine release / slide release / shotgun lever
         // - Otherwise: PickUp / Interact
         bool holdingWeapon = inGameplay && Player.LocalPlayer.Holding != null &&
                              Player.LocalPlayer.Holding.HeldItem != null &&
                              Player.LocalPlayer.Holding.HeldItem.Weapon != null &&
                              !(Player.LocalPlayer.Holding.HeldItem.Weapon is Bow);
-        bool hoveringWorldObject = inGameplay && VRPlayerAndHandsPatches.HasHoveredPickupOrInteractable(Player.LocalPlayer);
+        // Pointing at some junk on the floor must not steal the button from a gun that still needs loading.
+        bool gunNeedsLoading = holdingWeapon &&
+                               (Player.LocalPlayer.Holding.HeldItem.Weapon.Ammo <= 0 || VRManualReload.IsBusy);
+        bool hoveringWorldObject = inGameplay && !gunNeedsLoading &&
+                                   VRPlayerAndHandsPatches.HasHoveredPickupOrInteractable(Player.LocalPlayer);
 
         if (left.PrimaryButton)
         {
@@ -391,7 +400,7 @@ public class VRInputManager : MonoBehaviour
                         }
                         else
                         {
-                            VRCombatAndBoatPatches.TriggerManualMagReleaseOrBreech(held.Weapon);
+                            VRManualReload.OnReleaseButton(held.Weapon);
                         }
                     }
                 }
@@ -491,7 +500,6 @@ public class VRInputManager : MonoBehaviour
                 CancelActiveDropHoldSafe();
             }
 
-            // Explicit close/back handlers for Findings (PlayerThinking) and in-game Pause so B ALWAYS works!
             if (right.SecondaryButton && !_prevRightSecondary)
             {
                 if (PlayerThinking.IsThinking)
@@ -500,15 +508,14 @@ public class VRInputManager : MonoBehaviour
                     OpenXRBridge.TriggerHaptic(true, 0.20f, 0.02f, 165f);
                     return;
                 }
-                if (PauseManager.IsPaused && !MainMenuManager.IsInMenu)
+                if (VRUIManager.Instance != null && VRUIManager.Instance.GoBack())
                 {
-                    PauseManager.MainPauseScreenOrClose();
                     OpenXRBridge.TriggerHaptic(true, 0.20f, 0.02f, 165f);
                     return;
                 }
             }
 
-            if (right.SecondaryButton)
+            if (right.SecondaryButton && NpcUI.NPCDialougeOpen)
             {
                 buttons |= 1u << (int)GamepadButton.East;
             }

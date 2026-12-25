@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableExtensions
-title How To Fish VR Mod v1.0.0 - One-Click Installer
+title How To Fish VR Mod v1.1.0 - One-Click Installer
 
 :: ============================================================================
-:: How To Fish VR Mod - Transparent One-Click Installer (v1.0.0)
+:: How To Fish VR Mod - Transparent One-Click Installer (v1.1.0)
 :: ----------------------------------------------------------------------------
 :: WHAT THIS SCRIPT DOES (100% Offline & Safe to Inspect in Notepad):
 ::   1. Verifies that you extracted the .zip archive first.
@@ -20,7 +20,7 @@ title How To Fish VR Mod v1.0.0 - One-Click Installer
 
 echo.
 echo  ============================================================
-echo    How To Fish VR Mod v1.0.0  -  One-Click Installer
+echo    How To Fish VR Mod v1.1.0  -  One-Click Installer
 echo  ============================================================
 echo.
 
@@ -45,7 +45,7 @@ if exist "%SOURCE_DIR%How to Fish.exe" (
     echo  [OK] Detected "How to Fish.exe" right inside this folder:
     echo       "%SOURCE_DIR%"
     echo.
-    echo  [SUCCESS] How To Fish VR Mod v1.0.0 is already in place and ready to play!
+    echo  [SUCCESS] How To Fish VR Mod v1.1.0 is already in place and ready to play!
     echo            Start SteamVR / Quest Link / Virtual Desktop, then launch How to Fish.
     echo.
     pause
@@ -91,7 +91,7 @@ if not exist "%GAME_DIR%\How to Fish.exe" (
 echo  [OK] Found game folder:
 echo       "%GAME_DIR%"
 echo.
-echo  [*] Copying BepInEx + HowToFishVR v1.0.0 files...
+echo  [*] Copying BepInEx + HowToFishVR v1.1.0 files...
 
 xcopy /E /I /Y "%SOURCE_DIR%BepInEx" "%GAME_DIR%\BepInEx" >nul
 if errorlevel 1 (
@@ -114,7 +114,7 @@ if exist "%SOURCE_DIR%Uninstall-HowToFishVR.bat" (
 
 echo.
 echo  ============================================================
-echo   [SUCCESS] How To Fish VR Mod v1.0.0 installed!
+echo   [SUCCESS] How To Fish VR Mod v1.1.0 installed!
 echo  ============================================================
 echo.
 echo   Next steps:

@@ -50,6 +50,7 @@ public static class VRPlayerAndHandsPatches
     private static readonly FieldInfo HoldCurHoldPercentField = AccessTools.Field(typeof(PlayerHolding), "_curHoldPercent");
 
     // External snap hooks for off-hand (set by VRFishingPatches / VRCombatAndBoatPatches when grabbing reel crank, foregrip, or boat controls)
+    /// <summary>OffHandSnapPos is where the middle of the fist goes, not the wrist.</summary>
     public static bool OffHandSnapActive;
     public static Vector3 OffHandSnapPos;
     public static Quaternion OffHandSnapRot = Quaternion.identity;
@@ -72,6 +73,9 @@ public static class VRPlayerAndHandsPatches
     private sealed class HandSideCalibration
     {
         public Quaternion BoneOffset = Quaternion.identity;
+
+        /// <summary>From the wrist bone to the middle of the closed fist, in the wrist bone's rotation, in metres.</summary>
+        public Vector3 FistCentre;
         public Vector3[] LocalCurlAxes = Array.Empty<Vector3>();
         public byte[] FingerRoles = Array.Empty<byte>(); // 0 = middle/ring/pinky, 1 = thumb, 2 = index
         public byte[] FingerJointDepth = Array.Empty<byte>(); // 0 = proximal, 1 = intermediate, 2 = distal
@@ -365,6 +369,9 @@ public static class VRPlayerAndHandsPatches
                 worldPalmInward = -worldPalmInward;
             }
 
+            Vector3 worldFistCentre = (knucklesCentroid - wristPos) * 0.72f + worldPalmInward * 0.028f;
+            outSide.FistCentre = Quaternion.Inverse(handBone.rotation) * worldFistCentre;
+
             Vector3 thumbOppositionTarget = (worldPalmInward * 0.78f - worldKnuckleThumbDir * 0.46f + worldDistal * 0.42f).normalized;
 
             outSide.LocalCurlAxes = new Vector3[fingerBoneCount];
@@ -460,6 +467,41 @@ public static class VRPlayerAndHandsPatches
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// A controller's tracked position is the middle of the fist holding it, but the hand model hangs off its wrist bone.
+    /// These two convert between them; without this every hand is drawn a palm's length ahead of the real one.
+    /// </summary>
+    public static Vector3 WristFromFist(PlayerHands hands, bool isRightHand, Vector3 fist, Quaternion boneRot) =>
+        fist - boneRot * FistCentre(hands, isRightHand);
+
+    public static Vector3 FistFromWrist(PlayerHands hands, bool isRightHand, Vector3 wrist, Quaternion boneRot) =>
+        wrist + boneRot * FistCentre(hands, isRightHand);
+
+    private static Vector3 FistCentre(PlayerHands hands, bool isRightHand)
+    {
+        HandRigCalibration cal = EnsureCalibrated(hands);
+        if (cal == null) return Vector3.zero;
+        return (isRightHand ? cal.Right : cal.Left).FistCentre;
+    }
+
+    /// <summary>Where a watch sits on the hand as it is drawn right now: on the back of the wrist, facing out.</summary>
+    public static bool TryGetWatchPose(PlayerHands hands, bool isRightHand, out Vector3 pos, out Quaternion rot)
+    {
+        pos = Vector3.zero;
+        rot = Quaternion.identity;
+        HandRigCalibration cal = hands != null ? EnsureCalibrated(hands) : null;
+        HandSideCalibration side = cal == null ? null : isRightHand ? cal.Right : cal.Left;
+        Transform bone = hands == null ? null : isRightHand ? hands.HandBoneRight : hands.HandBoneLeft;
+        if (side == null || !side.Valid || bone == null) return false;
+
+        Quaternion hand = bone.rotation * Quaternion.Inverse(side.BoneOffset);
+        Vector3 fingers = hand * Vector3.forward;
+        Vector3 back = hand * (isRightHand ? Vector3.right : Vector3.left);
+        pos = bone.position + fingers * 0.034f + back * 0.019f;
+        rot = Quaternion.LookRotation(fingers, back);
+        return true;
     }
 
     public static Quaternion GetCalibratedHandBoneRotation(
@@ -667,46 +709,86 @@ public static class VRPlayerAndHandsPatches
             Vector3 recoilPos = recoilRig != null ? recoilRig.position : Vector3.zero;
             Quaternion recoilRot = recoilRig != null ? recoilRig.rotation : Quaternion.identity;
 
-            Quaternion targetRot = vr.DominantAimWorldRot;
-            IsTwoHandingWeapon = false;
-
-            // Two-handed foregrip stabilization for firearms (exclude Bow & active manual reload manipulation)
-            if (VRConfig.TwoHandedWeapons.Value && tool.Weapon != null && !(tool.Weapon is Bow) &&
-                !VRCombatAndBoatPatches.IsManipulatingWeaponReload)
-            {
-                var offState = vr.OffHandState;
-                Vector3 gripToOff = vr.OffHandGripWorldPos - vr.DominantGripWorldPos;
-                float dist = gripToOff.magnitude;
-                float forwardAlongBarrel = Vector3.Dot(gripToOff, vr.DominantAimWorldRot * Vector3.forward);
-                if (offState.IsActive && offState.squeeze > 0.55f && dist > 0.12f && dist < 0.58f && forwardAlongBarrel > 0.11f)
-                {
-                    Vector3 aimDir = (vr.OffHandGripWorldPos - vr.DominantGripWorldPos).normalized;
-                    if (aimDir.sqrMagnitude > 0.5f)
-                    {
-                        Vector3 upRef = vr.DominantAimWorldRot * Vector3.up;
-                        targetRot = Quaternion.LookRotation(aimDir, upRef);
-                        IsTwoHandingWeapon = true;
-
-                        OffHandSnapActive = true;
-                        OffHandSnapPos = vr.OffHandGripWorldPos;
-                        OffHandSnapRot = vr.OffHandGripWorldRot;
-                        OffHandSnapIsRawBoneRot = false;
-                    }
-                }
-            }
-
-            targetRot *= recoilRot;
+            Quaternion targetRot = GetAimRotation(vr) * recoilRot;
             tool.SwayTransform.rotation = targetRot;
 
-            Transform gripAnchor = (tool.HandModelRight != null && tool.HandModelRight.IsChildOf(tool.SwayTransform))
-                ? tool.HandModelRight
-                : tool.SwayRotAroundTransform;
-
-            Vector3 anchorWorldOffset = gripAnchor != null
-                ? (gripAnchor.position - tool.SwayTransform.position)
-                : Vector3.zero;
+            Vector3 anchorWorldOffset = Vector3.zero;
+            if (tool.HandModelRight != null && tool.HandModelRight.IsChildOf(tool.SwayTransform))
+            {
+                Vector3 fist = FistFromWrist(player.Hands, true, tool.HandModelRight.position, tool.HandModelRight.rotation);
+                anchorWorldOffset = fist - tool.SwayTransform.position;
+            }
+            else if (tool.SwayRotAroundTransform != null)
+            {
+                anchorWorldOffset = tool.SwayRotAroundTransform.position - tool.SwayTransform.position;
+            }
 
             tool.SwayTransform.position = vr.DominantGripWorldPos - anchorWorldOffset + (targetRot * recoilPos);
+        }
+
+        // The barrel point the off-hand took hold of, relative to the gun hand in gun space. It stays put until release,
+        // so grabbing the gun never makes it jump and the hand never slides along it.
+        private static Vector3 _foregripInGun;
+        private static float _foregripBlend;
+        private static Tool _foregripTool;
+
+        private static Quaternion GetAimRotation(VRRigManager vr)
+        {
+            Quaternion oneHanded = vr.DominantAimWorldRot;
+            if (_foregripBlend <= 0f) return oneHanded;
+
+            Vector3 between = vr.OffHandGripWorldPos - vr.DominantGripWorldPos;
+            if (between.sqrMagnitude < 0.0025f) return oneHanded;
+            Quaternion twoHanded = Quaternion.LookRotation(between, oneHanded * Vector3.up) *
+                                   Quaternion.Inverse(Quaternion.LookRotation(_foregripInGun, Vector3.up));
+            return Quaternion.Slerp(oneHanded, twoHanded, _foregripBlend);
+        }
+
+        /// <summary>Lets the off-hand take, keep and release the front of the gun. Runs after reloading had first pick of the grab.</summary>
+        private static void UpdateForegrip(VRRigManager vr, Player player, Tool tool)
+        {
+            bool isGun = tool.Weapon != null && !(tool.Weapon is Bow);
+            Vector3 inGun = Quaternion.Inverse(vr.DominantAimWorldRot) * (vr.OffHandGripWorldPos - vr.DominantGripWorldPos);
+            var off = vr.OffHandState;
+
+            if (IsTwoHandingWeapon)
+            {
+                bool keep = isGun && tool == _foregripTool && VRConfig.TwoHandedWeapons.Value && off.IsActive &&
+                            off.squeeze > 0.35f && !VRManualReload.BlocksForegrip &&
+                            inGun.z > 0.04f && inGun.magnitude < 0.85f;
+                if (!keep) IsTwoHandingWeapon = false;
+            }
+            else if (isGun && VRConfig.TwoHandedWeapons.Value && off.IsActive && off.squeeze > 0.55f &&
+                     !VRManualReload.BlocksForegrip &&
+                     inGun.z > 0.10f && inGun.z < 0.62f && Mathf.Abs(inGun.x) < 0.16f && inGun.y > -0.22f && inGun.y < 0.16f)
+            {
+                IsTwoHandingWeapon = true;
+                _foregripTool = tool;
+                _foregripInGun = inGun;
+                if (tool.HandModelLeft != null && tool.HandModelRight != null)
+                {
+                    // Pull a sloppy grab onto the handguard: the model's own left hand shows how high it is.
+                    Vector3 authoredFist = FistFromWrist(player.Hands, false, tool.HandModelLeft.position, tool.HandModelLeft.rotation);
+                    Vector3 authored = Quaternion.Inverse(tool.SwayTransform.rotation) * (authoredFist - vr.DominantGripWorldPos);
+                    _foregripInGun.x = Mathf.Clamp(inGun.x, authored.x - 0.03f, authored.x + 0.03f);
+                    _foregripInGun.y = Mathf.Clamp(inGun.y, authored.y - 0.03f, authored.y + 0.03f);
+                }
+                OpenXRBridge.TriggerOffHandHaptic(0.18f, 0.02f, 150f);
+            }
+
+            _foregripBlend = Mathf.MoveTowards(_foregripBlend, IsTwoHandingWeapon ? 1f : 0f, Time.deltaTime * 9f);
+            if (!IsTwoHandingWeapon) return;
+
+            OffHandSnapActive = true;
+            OffHandSnapPos = vr.DominantGripWorldPos + tool.SwayTransform.rotation * _foregripInGun;
+            OffHandSnapRot = vr.OffHandGripWorldRot;
+            OffHandSnapIsRawBoneRot = false;
+        }
+
+        private static void LetGoOfForegrip()
+        {
+            IsTwoHandingWeapon = false;
+            _foregripBlend = 0f;
         }
 
         [HarmonyPatch("LateUpdate")]
@@ -718,9 +800,17 @@ public static class VRPlayerAndHandsPatches
             if (player == null || player.Owner == null || !player.Owner.IsLocalClient) return true;
 
             var tool = ToolMoveToolField?.GetValue(__instance) as Tool;
-            if (tool == null) return true;
+            if (tool == null)
+            {
+                LetGoOfForegrip();
+                VRManualReload.Stop();
+                return true;
+            }
 
             ApplyVRToolPose(__instance, player, tool);
+            // Weapon parts are posed here because the Animation component has already run and the hands have not.
+            VRManualReload.Tick(tool.Weapon);
+            UpdateForegrip(VRRigManager.Instance, player, tool);
             return false;
         }
 
@@ -785,7 +875,7 @@ public static class VRPlayerAndHandsPatches
             if (!isDead && heldItem != null && heldItem.Tool != null && heldItem.Tool.HandsMesh != null)
             {
                 Animation anim = ToolAnimField?.GetValue(heldItem.Tool) as Animation;
-                bool allowCannedReload = VRConfig.AutoReloadWeapons.Value || (heldItem.Weapon is Bow);
+                bool allowCannedReload = !VRManualReload.Enabled || (heldItem.Weapon is Bow);
                 if (anim != null &&
                     (anim.IsPlaying("Inspect") ||
                      (allowCannedReload && (anim.IsPlaying("Reload") || anim.IsPlaying("ReloadLast")))))
@@ -848,7 +938,8 @@ public static class VRPlayerAndHandsPatches
             {
                 Quaternion domBoneRot = GetCalibratedHandBoneRotation(
                     __instance, rightDom, vr.DominantGripWorldRot, vr.DominantAimWorldRot);
-                domBone.SetPositionAndRotation(vr.DominantGripWorldPos, domBoneRot);
+                domBone.SetPositionAndRotation(
+                    WristFromFist(__instance, rightDom, vr.DominantGripWorldPos, domBoneRot), domBoneRot);
             }
 
             // Off-hand pose
@@ -857,13 +948,15 @@ public static class VRPlayerAndHandsPatches
                 Quaternion offSnapBoneRot = OffHandSnapIsRawBoneRot
                     ? OffHandSnapRot
                     : GetCalibratedHandBoneRotation(__instance, !rightDom, OffHandSnapRot, vr.OffHandAimWorldRot);
-                offBone.SetPositionAndRotation(OffHandSnapPos, offSnapBoneRot);
+                offBone.SetPositionAndRotation(
+                    WristFromFist(__instance, !rightDom, OffHandSnapPos, offSnapBoneRot), offSnapBoneRot);
             }
             else if (!(!rightDom ? player.Punching.IsAnimatingRight : player.Punching.IsAnimatingLeft))
             {
                 Quaternion offBoneRot = GetCalibratedHandBoneRotation(
                     __instance, !rightDom, vr.OffHandGripWorldRot, vr.OffHandAimWorldRot);
-                offBone.SetPositionAndRotation(vr.OffHandGripWorldPos, offBoneRot);
+                offBone.SetPositionAndRotation(
+                    WristFromFist(__instance, !rightDom, vr.OffHandGripWorldPos, offBoneRot), offBoneRot);
             }
 
             // Finger curls when hands aren't locked to an item's custom authored finger pose

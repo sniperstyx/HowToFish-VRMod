@@ -70,21 +70,23 @@ switch ($BumpType) {
 
 $newVer = "$maj.$min.$pat"
 
+# .NET reads and writes UTF-8 without a BOM. Windows PowerShell's Set-Content adds one, which breaks "@echo off" in the .bat.
+
 # 1. Update HowToFishVR.csproj
-$csprojRaw = Get-Content $CsprojPath -Raw
+$csprojRaw = [IO.File]::ReadAllText($CsprojPath)
 $csprojRaw = [regex]::Replace($csprojRaw, '<Version>[^<]+</Version>', "<Version>$newVer</Version>")
-Set-Content -Path $CsprojPath -Value $csprojRaw -NoNewline -Encoding UTF8
+[IO.File]::WriteAllText($CsprojPath, $csprojRaw)
 
 # 2. Update Plugin.cs (drives Main Menu 3D badge, Wrist Menu stamp, and BepInPlugin version)
-$pluginRaw = Get-Content $PluginPath -Raw
+$pluginRaw = [IO.File]::ReadAllText($PluginPath)
 $pluginRaw = [regex]::Replace($pluginRaw, 'PluginVersion\s*=\s*"[^"]+"', "PluginVersion = `"$newVer`"")
-Set-Content -Path $PluginPath -Value $pluginRaw -NoNewline -Encoding UTF8
+[IO.File]::WriteAllText($PluginPath, $pluginRaw)
 
 # 3. Update Install-HowToFishVR.bat display banners
 if (Test-Path $InstallerPath) {
-    $instRaw = Get-Content $InstallerPath -Raw
+    $instRaw = [IO.File]::ReadAllText($InstallerPath)
     $instRaw = [regex]::Replace($instRaw, 'v\d+\.[0-9]\.[0-9]', "v$newVer")
-    Set-Content -Path $InstallerPath -Value $instRaw -NoNewline -Encoding UTF8
+    [IO.File]::WriteAllText($InstallerPath, $instRaw)
 }
 
 Write-Host "Version bumped: v$currentVer -> v$newVer" -ForegroundColor Green

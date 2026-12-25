@@ -394,11 +394,10 @@ public class VRRigManager : MonoBehaviour
         if (!IsVRActive)
         {
             SetEyeCamerasEnabled(false);
-            VRCombatAndBoatPatches.UpdateGlobalCombatVisuals();
             return;
         }
         UpdateRigAndPoses();
-        VRCombatAndBoatPatches.UpdateGlobalCombatVisuals();
+        if (!Player.LocalPlayer) VRManualReload.Stop();
         UpdateMenuControllerVisuals();
         UpdateOverlaySphere();
         PrepareEyeCamerasForFrame();
@@ -466,6 +465,7 @@ public class VRRigManager : MonoBehaviour
         }
 
         UpdateRigAndPoses();
+        VRUIManager.Instance?.RequestMenuRecenter();
         VRUIManager.Instance?.SyncCanvasesImmediate();
         OpenXRBridge.TriggerHaptic(false, 0.22f, 0.035f, 165f);
         OpenXRBridge.TriggerHaptic(true, 0.22f, 0.035f, 165f);
@@ -1105,7 +1105,7 @@ public class VRRigManager : MonoBehaviour
             _menuHandLeftVisual.transform.SetPositionAndRotation(LeftGripWorldPos, LeftGripWorldRot);
             _menuHandRightVisual.transform.SetPositionAndRotation(RightGripWorldPos, RightGripWorldRot);
 
-            bool showMenuBezel = MainMenuManager.IsInMenu && !Player.LocalPlayer && !LocalSkin.IsInSkinCustomization;
+            bool showMenuBezel = VRConfig.WristMainMenu.Value && MainMenuManager.IsInMenu && !Player.LocalPlayer && !LocalSkin.IsInSkinCustomization;
             if (_menuWatchBezelLeft != null && _menuWatchBezelLeft.activeSelf != (showMenuBezel && leftIsMenuWrist))
                 _menuWatchBezelLeft.SetActive(showMenuBezel && leftIsMenuWrist);
             if (_menuWatchBezelRight != null && _menuWatchBezelRight.activeSelf != (showMenuBezel && !leftIsMenuWrist))
@@ -1123,35 +1123,25 @@ public class VRRigManager : MonoBehaviour
             }
             return;
         }
+    }
 
-        // In-save: place sleek holographic wristwatch bezel on the local playermodel's menu wrist!
+    /// <summary>The little watch that marks which wrist opens the menu. Called once the hands have their final pose.</summary>
+    public void UpdateWatch()
+    {
+        if (_ingameWatchBezel == null) return;
+        bool left = VRUIManager.Instance != null ? VRUIManager.Instance.IsLeftMenuWrist : IsRightDominant;
         Player lp = Player.LocalPlayer;
-        bool handActive = leftIsMenuWrist ? _frame.handLeft.IsActive : _frame.handRight.IsActive;
-        bool showInGameWatch = IsVRActive && lp != null && !MainMenuManager.IsInMenu &&
-                               handActive && !(lp.Dying != null && lp.Dying.IsDead);
+        Vector3 pos = Vector3.zero;
+        Quaternion rot = Quaternion.identity;
+        bool show = IsVRActive && lp != null && !MainMenuManager.IsInMenu && !(lp.Dying != null && lp.Dying.IsDead) &&
+                    (left ? _frame.handLeft.IsActive : _frame.handRight.IsActive) &&
+                    VRPlayerAndHandsPatches.TryGetWatchPose(lp.Hands, !left, out pos, out rot);
+        if (_ingameWatchBezel.activeSelf != show) _ingameWatchBezel.SetActive(show);
+        if (!show) return;
 
-        if (_ingameWatchBezel != null && _ingameWatchBezel.activeSelf != showInGameWatch)
-        {
-            _ingameWatchBezel.SetActive(showInGameWatch);
-        }
-
-        if (showInGameWatch && _ingameWatchBezel != null)
-        {
-            Vector3 wPos = leftIsMenuWrist ? LeftGripWorldPos : RightGripWorldPos;
-            Quaternion wRot = leftIsMenuWrist ? LeftGripWorldRot : RightGripWorldRot;
-            Vector3 localOffset = new Vector3(leftIsMenuWrist ? 0.024f : -0.024f, -0.016f, -0.068f);
-            Quaternion localTilt = Quaternion.Euler(0f, 0f, leftIsMenuWrist ? -62f : 62f);
-            _ingameWatchBezel.transform.SetPositionAndRotation(wPos + (wRot * localOffset), wRot * localTilt);
-
-            if (_menuWatchBezelMat != null)
-            {
-                float pulse = 0.65f + 0.30f * Mathf.Sin(Time.unscaledTime * 3.0f);
-                _menuWatchBezelMat.color = Color.Lerp(
-                    new Color(0.28f, 0.88f, 1.0f, pulse),
-                    new Color(1.0f, 0.92f, 0.45f, 0.98f),
-                    wristAlpha);
-            }
-        }
+        _ingameWatchBezel.transform.SetPositionAndRotation(pos, rot);
+        float open = VRUIManager.Instance != null ? VRUIManager.Instance.WristMenuAlpha : 0f;
+        _menuWatchBezelMat.color = Color.Lerp(new Color(0.28f, 0.88f, 1.0f, 0.90f), new Color(1.0f, 0.92f, 0.45f, 0.98f), open);
     }
 
     private void CreateOverlaySphere()
@@ -1182,8 +1172,6 @@ public class VRRigManager : MonoBehaviour
             renderQueue = 4500,
             color = Color.clear
         };
-        if (_overlaySphereMat.HasProperty("unity_GUIZTestMode"))
-            _overlaySphereMat.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
         if (_overlaySphereMat.HasProperty("_ZTest"))
             _overlaySphereMat.SetInt("_ZTest", (int)CompareFunction.Always);
 

@@ -289,14 +289,11 @@ public static class VRDesktopSpectatorHUD
         string itemName = GetItemDisplayName(held).ToUpperInvariant();
 
         // Firearm (Half-Life: Alyx digital ammo counter + chamber + reload prompt)
-        if (held.Weapon != null && held.Weapon is not Bow &&
-            VRCombatAndBoatPatches.TryGetManualWeaponStatusForHUD(
-                held.Weapon,
-                out int displayAmmo,
-                out int maxAmmo,
-                out bool hasChamberRound,
-                out string stageHint))
+        if (held.Weapon != null && held.Weapon is not Bow && held.Weapon.Attachments != null)
         {
+            int displayAmmo = held.Weapon.Ammo;
+            int maxAmmo = held.Weapon.Attachments.AmmoPerMag;
+            string stageHint = VRManualReload.NextStep(held.Weapon);
             bool hasStageHint = !string.IsNullOrEmpty(stageHint);
             float cardW = 296f * scale;
             float cardH = (hasStageHint ? 114f : 94f) * scale;
@@ -321,12 +318,6 @@ public static class VRDesktopSpectatorHUD
 
             DrawText(new Rect(cardRect.x + padX + 82f * scale, cardRect.y + 40f * scale, 90f * scale, 28f * scale),
                 $"/ {maxAmmo}", _medNumberStyle, AlyxMuted, alpha);
-
-            if (hasChamberRound && !VRConfig.AutoReloadWeapons.Value)
-            {
-                DrawText(new Rect(cardRect.x + cardW - 118f * scale, cardRect.y + 46f * scale, 104f * scale, 20f * scale),
-                    "+1 CHAMBER", _labelBoldStyle, AlyxAmber, alpha, TextAnchor.UpperRight);
-            }
 
             if (hasStageHint)
             {

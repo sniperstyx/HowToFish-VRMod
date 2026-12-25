@@ -136,13 +136,11 @@ public static class VRControllerIcons
             {
                 name = "HTFVR_ControllerIcons_Mat",
                 mainTexture = _atlasTex,
-                renderQueue = 4105,
                 hideFlags = HideFlags.HideAndDontSave
             };
+            VRUIKit.DrawOnTop(OverlaySpriteMaterial);
             if (OverlaySpriteMaterial.HasProperty("_MainTex"))
                 OverlaySpriteMaterial.SetTexture("_MainTex", _atlasTex);
-            if (OverlaySpriteMaterial.HasProperty("unity_GUIZTestMode"))
-                OverlaySpriteMaterial.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
 
             SpriteAsset = ScriptableObject.CreateInstance<TMP_SpriteAsset>();
             SpriteAsset.name = "HTFVR_ControllerIcons";
@@ -312,20 +310,16 @@ public static class VRControllerIcons
         bool rightDom = VRConfig.DominantHand.Value == VRDominantHand.Right;
         string domTrig = rightDom ? Tag("vr_rt") : Tag("vr_lt");
         string offTrig = rightDom ? Tag("vr_lt") : Tag("vr_rt");
-        string domGrip = rightDom ? Tag("vr_rgrip") : Tag("vr_lgrip");
-        string offGrip = rightDom ? Tag("vr_lgrip") : Tag("vr_rgrip");
-        string domPri  = rightDom ? Tag("vr_a") : Tag("vr_x");
-        string domSec  = rightDom ? Tag("vr_b") : Tag("vr_y");
-        string offPri  = rightDom ? Tag("vr_x") : Tag("vr_a");
-        string offSec  = rightDom ? Tag("vr_y") : Tag("vr_b");
+        // Left-handed mode swaps triggers and grips. The face buttons keep their jobs, see VRInputManager.
+        string pickUp = Tag("vr_x"), cycle = Tag("vr_y"), jump = Tag("vr_a"), drop = Tag("vr_b");
 
         switch (action.name)
         {
             case "PlayerPickUp":
-                spriteTag = offPri;
+                spriteTag = pickUp;
                 return true;
             case "PlayerDrop":
-                spriteTag = domSec;
+                spriteTag = drop;
                 return true;
             case "PlayerLeftClick":
                 spriteTag = domTrig;
@@ -334,21 +328,21 @@ public static class VRControllerIcons
                 spriteTag = offTrig;
                 return true;
             case "WeaponReload":
-                spriteTag = VRConfig.AutoReloadWeapons.Value ? offPri : $"{offPri}+{offGrip}";
+                spriteTag = pickUp;
                 return true;
             case "WeaponInspect":
             case "ChangeBait":
             case "PlayerChangeSkin":
-                spriteTag = $"{offGrip}+{offSec}";
+                spriteTag = $"{Tag("vr_lgrip")}+{cycle}";
                 return true;
             case "InventoryScroll":
-                spriteTag = $"{offSec}/{Tag("vr_rstick_ud")}";
+                spriteTag = $"{cycle}/{Tag("vr_rstick_ud")}";
                 return true;
             case "InventoryNone":
-                spriteTag = offSec;
+                spriteTag = cycle;
                 return true;
             case "PlayerJump":
-                spriteTag = domPri;
+                spriteTag = jump;
                 return true;
             case "PlayerMove":
                 spriteTag = Tag("vr_lstick");

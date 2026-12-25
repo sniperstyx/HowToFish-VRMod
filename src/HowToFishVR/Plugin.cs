@@ -13,7 +13,7 @@ public class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.howtofish.vrmod";
     public const string PluginName = "How To Fish VR";
-    public const string PluginVersion = "1.0.0";
+    public const string PluginVersion = "1.1.0";
 
     public static ManualLogSource Log { get; private set; }
     private Harmony _harmony;

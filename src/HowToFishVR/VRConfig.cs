@@ -50,6 +50,7 @@ public static class VRConfig
     public static ConfigEntry<bool> PhysicalFishingReel;
     public static ConfigEntry<bool> TwoHandedWeapons;
     public static ConfigEntry<bool> AutoReloadWeapons;
+    public static ConfigEntry<bool> ReloadHints;
     public static ConfigEntry<bool> PhysicalMeleeAndPunch;
     public static ConfigEntry<bool> PhysicalMouthEating;
     public static ConfigEntry<bool> PhysicalBoatControls;
@@ -59,6 +60,7 @@ public static class VRConfig
     public static ConfigEntry<float> HudDistance;
     public static ConfigEntry<float> HudScale;
     public static ConfigEntry<bool> WristHud;
+    public static ConfigEntry<bool> WristMainMenu;
     public static ConfigEntry<bool> DesktopSpectatorHUD;
 
     public static ConfigEntry<bool> EnableVRMultiplayerSync;
@@ -103,7 +105,11 @@ public static class VRConfig
         TwoHandedWeapons = cfg.Bind("3. VR Interactions", "TwoHandedWeapons", true,
             "Allow stabilizing firearms with your off-hand grip and drawing bows physically with two hands.");
         AutoReloadWeapons = cfg.Bind("3. VR Interactions", "AutoReloadWeapons", false,
-            "Combat & Reload Mode toggle (False = MANUAL VR Mode, True = AUTOMATIC Mode). In Manual VR Mode (default), firearms use full Pavlov/H3VR multi-stage manual reloading (eject mag/open breech, grab ammo from pouch & insert, rack slide/bolt/pump) and punches/melee knives require physically swinging your arms in real life. In Automatic Mode, weapons reload automatically/with a button and trigger attacks work like desktop mode. Can be toggled live on your VR Wrist Menu.");
+            "False (default) = manual: drop the magazine with X, grab a new one from your belt, push it in and rack the gun. Punches and knives need a real swing. " +
+            "True = automatic: guns reload by themselves when empty or when you press X, and the trigger punches and stabs like on desktop. " +
+            "Can be switched at any time from the wrist menu.");
+        ReloadHints = cfg.Bind("3. VR Interactions", "ReloadHints", true,
+            "Manual reloading only: show spare ammo on your belt and a small glowing dot on the part of the gun to grab next.");
         PhysicalMeleeAndPunch = cfg.Bind("3. VR Interactions", "PhysicalMeleeAndPunch", true,
             "Trigger melee swings and bare-handed punches by physically swinging/jabbing your VR controllers.");
         PhysicalMouthEating = cfg.Bind("3. VR Interactions", "PhysicalMouthEating", true,
@@ -120,7 +126,9 @@ public static class VRConfig
         HudScale = cfg.Bind("4. UI & HUD", "HudScale", 1.0f,
             new ConfigDescription("Scale multiplier for the 3D WorldSpace UI canvas.", new AcceptableValueRange<float>(0.6f, 1.6f)));
         WristHud = cfg.Bind("4. UI & HUD", "WristHud", false,
-            "Attach the in-game player HUD (health/hotbar) to your non-dominant wrist instead of floating ahead.");
+            "Show health, money and inventory above your off hand when you look at it, instead of floating ahead of you.");
+        WristMainMenu = cfg.Bind("4. UI & HUD", "WristMainMenu", false,
+            "Main menu only: open it by turning your wrist towards you, instead of it hanging in front of you.");
         DesktopSpectatorHUD = cfg.Bind("4. UI & HUD", "DesktopSpectatorHUD", true,
             "Render a crisp Half-Life: Alyx style static 2D spectator UI on the desktop window (for streaming/recording) that fades out when you look at your in-game VR UI and fades back in when you look away.");
 

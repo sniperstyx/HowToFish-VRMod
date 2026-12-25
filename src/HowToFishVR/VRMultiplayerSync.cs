@@ -211,9 +211,11 @@ public class VRMultiplayerSync : MonoBehaviour
         Quaternion boneWorldR = VRPlayerAndHandsPatches.GetCalibratedHandBoneRotation(
             lp.Hands, isRightHand: true, vr.RightGripWorldRot, vr.RightAimWorldRot);
 
-        Vector3 localPosL = refSpace.InverseTransformPoint(vr.LeftGripWorldPos);
+        Vector3 localPosL = refSpace.InverseTransformPoint(
+            VRPlayerAndHandsPatches.WristFromFist(lp.Hands, isRightHand: false, vr.LeftGripWorldPos, boneWorldL));
         Quaternion localRotL = Quaternion.Inverse(refSpace.rotation) * boneWorldL;
-        Vector3 localPosR = refSpace.InverseTransformPoint(vr.RightGripWorldPos);
+        Vector3 localPosR = refSpace.InverseTransformPoint(
+            VRPlayerAndHandsPatches.WristFromFist(lp.Hands, isRightHand: true, vr.RightGripWorldPos, boneWorldR));
         Quaternion localRotR = Quaternion.Inverse(refSpace.rotation) * boneWorldR;
 
         float rawRoll = vr.HeadWorldRot.eulerAngles.z;

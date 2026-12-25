@@ -163,7 +163,8 @@ public static class VRFishingPatches
             if (crankHandHolder != null)
             {
                 VRPlayerAndHandsPatches.OffHandSnapActive = true;
-                VRPlayerAndHandsPatches.OffHandSnapPos = crankHandHolder.position;
+                VRPlayerAndHandsPatches.OffHandSnapPos = VRPlayerAndHandsPatches.FistFromWrist(
+                    rod.Holder.Hands, isRightHand: false, crankHandHolder.position, crankHandHolder.rotation);
                 VRPlayerAndHandsPatches.OffHandSnapRot = crankHandHolder.rotation;
                 VRPlayerAndHandsPatches.OffHandSnapIsRawBoneRot = vr.IsRightDominant;
             }
